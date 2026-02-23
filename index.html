@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PBI to JSON Color Converter</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/chroma-js/2.4.2/chroma.min.js"></script>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: #f4f4f9;
+            color: #333;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+        }
+        .container {
+            background: white;
+            padding: 40px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            text-align: center;
+            max-width: 500px;
+        }
+        #drop-zone {
+            border: 2px dashed #007AFF;
+            background-color: #f0f8ff;
+            padding: 40px 20px;
+            margin: 20px 0;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+        #drop-zone:hover {
+            background-color: #e6f2ff;
+        }
+        #status {
+            margin-top: 15px;
+            font-weight: bold;
+            color: #28a745;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h2>🎨 Color Data Optimizer</h2>
+        <p>Upload your <b>ntc.colors-names.pbi</b> file below. The script will extract the names, convert the Hex codes to CIELAB, and automatically download your JSON file.</p>
+        
+        <div id="drop-zone">
+            <p>Click to select your .pbi file</p>
+            <input type="file" id="file-input" accept=".pbi,.txt" style="display: none;">
+        </div>
+        
+        <div id="status"></div>
+    </div>
+
+    <script>
+        const dropZone = document.getElementById('drop-zone');
+        const fileInput = document.getElementById('file-input');
+
+        // Make the whole dashed box click to open the file dialog
+        dropZone.addEventListener('click', () => fileInput.click());
+
+        fileInput.addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            document.getElementById('status').innerText = "Processing colors... ⏳";
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const text = e.target.result;
+                const lines = text.split(/\r?\n/);
+                
+                // Regex to find: Data.s "HEX", "NAME"
+                const regex = /Data\.s\s+"([^"]+)",\s+"([^"]+)"/i;
+                const optimizedColors = [];
+
+                lines.forEach(line => {
+                    const match = line.match(regex);
+                    if (match) {
+                        const hex = match[1];
+                        const name = match[2];
+                        
+                        // Convert Hex to LAB array: [L, a, b]
+                        const labArray = chroma('#' + hex).lab();
+                        
+                        // Some math libraries return NaN for grayscale 'a' and 'b' values, so we default to 0
+                        const l = isNaN(labArray[0]) ? 0 : labArray[0];
+                        const a = isNaN(labArray[1]) ? 0 : labArray[1];
+                        const b = isNaN(labArray[2]) ? 0 : labArray[2];
+
+                        optimizedColors.push({
+                            name: name,
+                            hex: '#' + hex,
+                            lab: { l, a, b }
+                        });
+                    }
+                });
+
+                // Generate the JSON string
+                const jsonString = JSON.stringify(optimizedColors, null, 2);
+                const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(jsonString);
+                
+                // Trigger an automatic download
+                const downloadAnchorNode = document.createElement('a');
+                downloadAnchorNode.setAttribute("href", dataStr);
+                downloadAnchorNode.setAttribute("download", "optimized_colors.json");
+                document.body.appendChild(downloadAnchorNode); // required for firefox
+                downloadAnchorNode.click();
+                downloadAnchorNode.remove();
+                
+                document.getElementById('status').innerText = `✅ Success! Converted ${optimizedColors.length} colors. Check your downloads folder!`;
+            };
+            
+            reader.readAsText(file);
+        });
+    </script>
+</body>
+</html>
